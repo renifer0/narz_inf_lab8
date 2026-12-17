@@ -1,5 +1,6 @@
 from src.models import Bill, Parameters, TenantBlacklistEntry, TenantSettlement, ApartmentSettlement, Transfer
 from src.manager import Manager
+import pytest
 
 
 def test_settlement_due_between_tanants_and_apartment():
@@ -145,3 +146,54 @@ def test_transfer_valid_with_tenant_agreement():
     is_valid = manager.check_transfers_tenant()
     assert is_valid == False
 
+def test_apartment_events_report():
+    manager = Manager(Parameters())
+    manager.load_additional_data()
+
+    assert len(manager.apartment_events) == 3
+
+    manager.apartment_events[0].solved = True
+
+    unsolved = manager.generate_apartment_events_report('apart-polanka', only_unsolved=True)
+    assert len(unsolved) == 2
+
+    all_events = manager.generate_apartment_events_report('apart-polanka', only_unsolved=False)
+    assert len(all_events) == 3
+
+    with pytest.raises(ValueError):
+        manager.generate_apartment_events_report('non-existing-apart')
+
+
+def test_manager_validation_edge_cases():
+    manager = Manager(Parameters())
+
+    with pytest.raises(ValueError):
+        manager.get_settlement('apart-polanka', 2025, 13)
+    assert manager.get_settlement('non-existing-apart', 2025, 1) is None
+
+    invalid_month_settlement = ApartmentSettlement(
+        key='apart-polanka-2025-13',
+        apartment='apart-polanka',
+        month=13,
+        year=2025,
+        total_due_pln=0.0,
+    )
+    with pytest.raises(ValueError):
+        manager.create_tenants_settlements(invalid_month_settlement)
+
+    invalid_apart_settlement = ApartmentSettlement(
+        key='non-existing-2025-1',
+        apartment='non-existing-apart',
+        month=1,
+        year=2025,
+        total_due_pln=0.0,
+    )
+    assert manager.create_tenants_settlements(invalid_apart_settlement) is None
+
+    with pytest.raises(ValueError):
+        manager.get_debtors('apart-polanka', 2025, 0)
+
+    with pytest.raises(ValueError):
+        manager.has_any_bills('apart-polanka', 2025, 13)
+    with pytest.raises(ValueError):
+        manager.has_any_bills('non-existing-apart', 2025, 1)
